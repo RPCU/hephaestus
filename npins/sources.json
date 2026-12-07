@@ -181,6 +181,20 @@
       "hash": "sha256-WElS4Lt+LXf7Tx1QQz/2ivwT/nE/PKo3Fu+0Xc0YvrA=",
       "frozen": true
     },
+    "nixpkgs-k8s-1.37.3": {
+      "type": "Git",
+      "repository": {
+        "type": "GitHub",
+        "owner": "NixOS",
+        "repo": "nixpkgs"
+      },
+      "branch": "master",
+      "submodules": false,
+      "revision": "c830f42fb1d4539f4a10fbdf04c2ef2abf6a75e5",
+      "url": "https://github.com/NixOS/nixpkgs/archive/c830f42fb1d4539f4a10fbdf04c2ef2abf6a75e5.tar.gz",
+      "hash": "sha256-EDNYxHPwfvvIDO/QdMjmM8Z+XiBNgKI17xsZsXUxZFo=",
+      "frozen": true
+    },
     "nixpkgs-k8s-v1.35.0": {
       "type": "Git",
       "repository": {
