@@ -98,11 +98,11 @@ in
       enable = true;
       # zot.rpcu.io/public/tandem-relay, published by RPCU/tandem's CI
       # (image.yaml): the commit's first 8 hex digits, or a version tag.
-      tag = "11f3afa4";
+      tag = "0.2.0";
       # Fetched by Nix, loaded into Docker: Docker can't pull anonymously
       # from zot (see the module's imageDigest).
-      imageDigest = "sha256:14e7771ffce1ed31d0b46ab9edef248a2fcd536e7b1f1b23e916d5e5f6027990";
-      imageHash = "sha256-H35wj8MI0RyDyx+cEuKA7Wacy4KxaPaAho7rNnXUBq8=";
+      imageDigest = "sha256:4d8b552485fb8ac04e356b2ed223a2a8baf477aba2ad1b2e83b45a5f3803818e";
+      imageHash = "sha256-FNuyROrFgXRWMD+MRpVVhEOnqH6SoYM8XSzuS0Hz8mQ=";
     };
   };
   imports = [
