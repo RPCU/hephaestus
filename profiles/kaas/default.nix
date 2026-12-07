@@ -131,8 +131,8 @@ in
     kubernetes = {
       enable = true;
       version = {
-        kubeadm = "1.37.2";
-        kubelet = "1.37.2";
+        kubeadm = "1.37.3";
+        kubelet = "1.37.3";
       };
     };
     caCertificates = {
