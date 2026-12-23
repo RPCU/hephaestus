@@ -312,7 +312,15 @@
       links = {
         "00-eno1" = lib.mkIf cfg.enable {
           matchConfig.PermanentMACAddress = cfg.primaryMacAddress;
-          linkConfig.Name = "eno1";
+          linkConfig = {
+            Name = "eno1";
+            # Onboard Intel I219 (e1000e): with TSO/GSO on, the TX ring wedges
+            # under load ("Detected Hardware Unit Hang", no reset) and the host
+            # drops off the network. lucy hung like this for 5.5 h on
+            # 2026-12-22/23 until it was hard-reset. Known e1000e workaround.
+            TCPSegmentationOffload = false;
+            GenericSegmentationOffload = false;
+          };
         };
         "01-enp3s0" = lib.mkIf cfg.enable {
           matchConfig.PermanentMACAddress = cfg.openstackMacAddress;
@@ -324,6 +332,13 @@
     # kubepods; without this machine.slice keeps the default weight 100 and
     # the VMs starve whenever the pods are busy.
     slices.machine.sliceConfig.CPUWeight = cfg.hostPartition.vmCpuWeight;
+    # keepalived starts before the OVS pod has created br-ex (VI_2's device),
+    # exits with "Non-existent interface" and hit the start limit after a
+    # reboot (lucy 2026-12-23): keep retrying until br-ex shows up.
+    services.keepalived = lib.mkIf cfg.enable {
+      unitConfig.StartLimitIntervalSec = 0;
+      serviceConfig.RestartSec = lib.mkForce "10s";
+    };
     services.kubelet.serviceConfig.Environment = lib.mkIf cfg.enable (
       lib.mkForce [
         ''KUBELET_KUBECONFIG_ARGS="${kubeletKubeconfigArgs}"''
