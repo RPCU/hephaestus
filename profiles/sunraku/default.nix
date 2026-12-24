@@ -91,11 +91,11 @@ in
       didactiklabs.enable = true;
     };
     chrony.enable = true;
-    # S3 bucket for the clusters' backups: https://46.224.209.24:3943, open to
+    # S3 bucket for the clusters' backups: https://garage.rpcu.io:3943, open to
     # the baremetal hosts only (pods leave through them).
     garageBackup = {
       enable = true;
-      address = "46.224.209.24";
+      hostname = "garage.rpcu.io";
       allowedClients = [
         "94.130.140.222" # lucy
         "94.130.140.236" # makise
