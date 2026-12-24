@@ -26,10 +26,14 @@ in
       default = false;
       description = "Run a single-node Garage S3 server for the clusters' backups.";
     };
-    address = lib.mkOption {
+    hostname = lib.mkOption {
       type = lib.types.str;
-      example = "203.0.113.10";
-      description = "This host's public IPv4: the S3 endpoint is `https://<address>:<port>`.";
+      example = "s3.example.org";
+      description = ''
+        Name of the S3 endpoint, `https://<hostname>:<port>`. Its DNS record
+        must point straight at this host (no Cloudflare proxy). Changing it
+        needs a new certificate: delete tls.crt in the state directory.
+      '';
     };
     port = lib.mkOption {
       type = lib.types.port;
@@ -100,8 +104,8 @@ in
             proxyPass = "http://127.0.0.1:${toString s3Port}";
             extraConfig = ''
               # S3 signatures cover the Host header, port included: only this
-              # endpoint works, not another name for the host.
-              proxy_set_header Host ${cfg.address}:${toString cfg.port};
+              # endpoint works, not the IP or another name.
+              proxy_set_header Host ${cfg.hostname}:${toString cfg.port};
               client_max_body_size 0;
               proxy_request_buffering off;
               proxy_buffering off;
@@ -138,7 +142,7 @@ in
           if [ ! -s ${stateDir}/tls.crt ]; then
             openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
               -nodes -days 3650 -subj "/CN=garage-backup" \
-              -addext "subjectAltName=IP:${cfg.address}" \
+              -addext "subjectAltName=DNS:${cfg.hostname}" \
               -keyout ${stateDir}/tls.key -out ${stateDir}/tls.crt
             chgrp ${config.services.nginx.group} ${stateDir}/tls.key ${stateDir}/tls.crt
             chmod 0640 ${stateDir}/tls.key

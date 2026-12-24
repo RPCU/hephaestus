@@ -342,8 +342,9 @@ code. Keeps nothing on disk.
 Ceph. A single copy (replication factor 1): it protects data that is still live
 elsewhere. Same provider as the hosts, so keep a second copy elsewhere.
 
-- **Endpoint:** `https://46.224.209.24:3943`, region `garage`, path-style,
-  bucket `rpcu-backups`. Not on NetBird: pods can't route to other peers' VPN
+- **Endpoint:** `https://garage.rpcu.io:3943` (the name only, not the IP; DNS-only
+  A record in Cloudflare to sunraku, else the `*.rpcu.io` wildcard sends it to the
+  clusters), region `garage`, path-style, bucket `rpcu-backups`. Not on NetBird: pods can't route to other peers' VPN
   addresses
 - **Access:** nginx.service only accepts `allowedClients` (systemd
   `IPAddressAllow`, as the host's firewall is off). Any other nginx vhost added
