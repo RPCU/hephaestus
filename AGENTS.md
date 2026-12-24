@@ -352,10 +352,15 @@ elsewhere. Same provider as the hosts, so keep a second copy elsewhere.
 - **Size cap:** 10 GB bucket quota (`maxSize`); past it, uploads fail with 403
   and existing backups stay readable. sunraku had 21 GB free in Dec 2026
 - **Secrets:** generated on the host at first start in `/var/lib/garage-backup`
-  (RPC secret, self-signed certificate that clients pin), never in Git. Read
+  (RPC secret, admin token, self-signed certificate that clients pin), never in Git. Read
   what the clients need on sunraku:
   `sudo garage key info --show-secret rpcu-backups` and
   `sudo cat /var/lib/garage-backup/tls.crt`
+- **Web UI** (Garage 2.6+, from the `nixpkgs-unstable` pin): served under `/ui/`
+  on the same port, to the same `allowedClients`. Open it through atlas' SSO proxy
+  at `https://garage.production.rpcu.lan`, or, with the clusters down,
+  `ssh -L 3903:localhost:3903 sunraku` and `http://localhost:3903`. Log in with
+  `GARAGE_ADMIN_TOKEN` from `/var/lib/garage-backup/garage.env`
 
 ---
 
