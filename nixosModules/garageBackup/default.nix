@@ -15,9 +15,13 @@ let
   cfg = config.customNixOSModules.garageBackup;
   stateDir = "/var/lib/garage-backup";
   envFile = "${stateDir}/garage.env";
-  package = pkgs.garage_2;
+  # 2.6+ has the web admin; nixpkgs' release branch is still on 2.5.
+  sources = import ../../npins;
+  package =
+    (import sources.nixpkgs-unstable { localSystem = pkgs.stdenv.hostPlatform.system; }).garage_2;
   s3Port = 3900;
   rpcPort = 3901;
+  adminPort = 3903;
 in
 {
   options.customNixOSModules.garageBackup = {
@@ -69,7 +73,7 @@ in
       garage = {
         enable = true;
         inherit package;
-        # RPC secret, generated on the host: never in Git or the Nix store.
+        # RPC secret and admin token, generated on the host: never in Git or the Nix store.
         environmentFile = envFile;
         settings = {
           replication_factor = 1;
@@ -84,6 +88,9 @@ in
             s3_region = "garage";
             api_bind_addr = "127.0.0.1:${toString s3Port}";
           };
+          # Admin API and web UI, published by nginx below. Its token can delete
+          # every backup.
+          admin.api_bind_addr = "127.0.0.1:${toString adminPort}";
         };
       };
 
@@ -112,13 +119,16 @@ in
               proxy_read_timeout 300s;
             '';
           };
+          # Web UI and the admin API it calls, for the SSO proxy in atlas. Can't
+          # clash with S3: bucket names have at least 3 characters.
+          locations."~ ^/(ui|v2)/".proxyPass = "http://127.0.0.1:${toString adminPort}";
         };
       };
     };
 
     systemd.services = {
       garage-backup-secrets = {
-        description = "Generate Garage's RPC secret and TLS certificate once";
+        description = "Generate Garage's secrets and TLS certificate once";
         before = [
           "garage.service"
           "nginx.service"
@@ -137,6 +147,9 @@ in
           install -d -m 0750 -g ${config.services.nginx.group} ${stateDir}
           if [ ! -s ${envFile} ]; then
             echo "GARAGE_RPC_SECRET=$(openssl rand -hex 32)" > ${envFile}
+          fi
+          if ! grep -q '^GARAGE_ADMIN_TOKEN=' ${envFile}; then
+            echo "GARAGE_ADMIN_TOKEN=$(openssl rand -hex 32)" >> ${envFile}
           fi
           # Self-signed (clients pin it): ports 80/443 aren't free for ACME.
           if [ ! -s ${stateDir}/tls.crt ]; then
