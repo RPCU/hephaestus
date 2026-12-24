@@ -91,6 +91,18 @@ in
       didactiklabs.enable = true;
     };
     chrony.enable = true;
+    # S3 bucket for the clusters' backups: https://46.224.209.24:3943, open to
+    # the baremetal hosts only (pods leave through them).
+    garageBackup = {
+      enable = true;
+      address = "46.224.209.24";
+      allowedClients = [
+        "94.130.140.222" # lucy
+        "94.130.140.236" # makise
+        "94.130.140.239" # quinn
+        "178.63.143.219" # their keepalived address
+      ];
+    };
     # tandem's co-op relay, a lone replica: players reach UDP 27460 on
     # sunraku's public addresses; /healthz and /metrics stay on loopback.
     # Hosts' tokens, optional (the relay runs open): /etc/tandem-relay/host-tokens (by hand, root 0600).

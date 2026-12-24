@@ -14,8 +14,8 @@ user's approval before merging to `main`.**
 
 - Never commit on `main`: feature branch → Conventional Commit → push → PR →
   rebase on `origin/main` → `gh pr merge <pr> --rebase` → delete the branch.
-- **Merging IS a deployment**: ginx on lucy/makise/quinn polls `main` and runs
-  `colmena apply-local`, so all three nodes pick it up within ~5 min. For
+- **Merging IS a deployment**: ginx on lucy/makise/quinn (and sunraku) polls `main` and runs
+  `colmena apply-local`, so every node picks it up within ~5 min. For
   anything touching the kubelet, networking or reboots, roll it out host by
   host from the branch first (`colmena apply --on lucy`, check, then makise,
   then quinn) and merge afterwards so ginx has nothing left to change.
@@ -332,6 +332,32 @@ code. Keeps nothing on disk.
 
 ---
 
+### 11. Garage Backup - S3 for the Clusters' Backups
+
+**Type:** Storage service (NixOS `services.garage` behind nginx)  
+**Location:** `nixosModules/garageBackup/`  
+**Status:** Enabled on sunraku with `customNixOSModules.garageBackup.enable`
+
+**Purpose:** Receives the clusters' backups off the baremetal hosts and their
+Ceph. A single copy (replication factor 1): it protects data that is still live
+elsewhere. Same provider as the hosts, so keep a second copy elsewhere.
+
+- **Endpoint:** `https://46.224.209.24:3943`, region `garage`, path-style,
+  bucket `rpcu-backups`. Not on NetBird: pods can't route to other peers' VPN
+  addresses
+- **Access:** nginx.service only accepts `allowedClients` (systemd
+  `IPAddressAllow`, as the host's firewall is off). Any other nginx vhost added
+  to sunraku gets the same filter
+- **Size cap:** 10 GB bucket quota (`maxSize`); past it, uploads fail with 403
+  and existing backups stay readable. sunraku had 21 GB free in Dec 2026
+- **Secrets:** generated on the host at first start in `/var/lib/garage-backup`
+  (RPC secret, self-signed certificate that clients pin), never in Git. Read
+  what the clients need on sunraku:
+  `sudo garage key info --show-secret rpcu-backups` and
+  `sudo cat /var/lib/garage-backup/tls.crt`
+
+---
+
 ## Deployment Architecture
 
 ### Cluster Initialization Flow
@@ -388,13 +414,14 @@ hive.nix (Colmena deployment framework)
   │  ├─ ginx.nix (conditionally)
   │  ├─ rpcuIaaSCP.nix (conditionally)
   │  ├─ tandemRelay/default.nix (conditionally)
+  │  ├─ garageBackup/default.nix (conditionally)
   │  └─ SSH Agent (always)
   │
   ├─ profiles/*/default.nix (node-specific config)
   │  ├─ lucy/default.nix (RpcuIaaSCP + cluster config)
   │  ├─ makise/default.nix (RpcuIaaSCP + cluster config)
   │  ├─ quinn/default.nix (RpcuIaaSCP + cluster config)
-  │  ├─ sunraku/default.nix (VPS + netbird + tandem relay)
+  │  ├─ sunraku/default.nix (VPS + netbird + tandem relay + garage backup)
   │  └─ kaas/default.nix (cloud VM + cloud-init)
   │
   └─ users/rpcu/* (user configurations)
@@ -404,18 +431,19 @@ hive.nix (Colmena deployment framework)
 
 ## Summary
 
-| Agent            | Type          | Status   | Scope                | Purpose                 |
-| ---------------- | ------------- | -------- | -------------------- | ----------------------- |
-| **Kubelet**      | K8s Node      | ACTIVE   | All k8s nodes        | Pod/container lifecycle |
-| **SSH Agent**    | System        | ACTIVE   | All nodes            | Auth for deployments    |
-| **QEMU Guest**   | Cloud         | ACTIVE   | kaas profile         | VM management           |
-| **Cloud-Init**   | Cloud Init    | ACTIVE   | kaas profile         | Instance bootstrap      |
-| **Netbird**      | Network VPN   | ACTIVE   | RpcuIaaSCP + sunraku | Mesh VPN connectivity   |
-| **Colmena**      | Orchestration | ACTIVE   | All (deployment)     | Config management       |
-| **Ginx**         | GitOps        | OPTIONAL | Configurable         | Continuous deployment   |
-| **Kubeadm**      | K8s Bootstrap | ACTIVE   | k8s nodes            | Cluster init/join       |
-| **Kube-VIP**     | K8s HA        | ACTIVE   | Control plane        | API server virtual IP   |
-| **Tandem Relay** | App (Docker)  | ACTIVE   | sunraku              | Co-op game UDP relay    |
+| Agent             | Type          | Status   | Scope                | Purpose                  |
+| ----------------- | ------------- | -------- | -------------------- | ------------------------ |
+| **Kubelet**       | K8s Node      | ACTIVE   | All k8s nodes        | Pod/container lifecycle  |
+| **SSH Agent**     | System        | ACTIVE   | All nodes            | Auth for deployments     |
+| **QEMU Guest**    | Cloud         | ACTIVE   | kaas profile         | VM management            |
+| **Cloud-Init**    | Cloud Init    | ACTIVE   | kaas profile         | Instance bootstrap       |
+| **Netbird**       | Network VPN   | ACTIVE   | RpcuIaaSCP + sunraku | Mesh VPN connectivity    |
+| **Colmena**       | Orchestration | ACTIVE   | All (deployment)     | Config management        |
+| **Ginx**          | GitOps        | OPTIONAL | Configurable         | Continuous deployment    |
+| **Kubeadm**       | K8s Bootstrap | ACTIVE   | k8s nodes            | Cluster init/join        |
+| **Kube-VIP**      | K8s HA        | ACTIVE   | Control plane        | API server virtual IP    |
+| **Tandem Relay**  | App (Docker)  | ACTIVE   | sunraku              | Co-op game UDP relay     |
+| **Garage Backup** | Storage (S3)  | ACTIVE   | sunraku              | Receives cluster backups |
 
 ---
 
