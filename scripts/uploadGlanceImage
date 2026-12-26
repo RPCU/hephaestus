@@ -11,6 +11,10 @@
 # Images are public, so CAPO clusters in every OpenStack project can use them
 # (needs the image_publisher role, see argus hephaestus-ci.yaml).
 #
+# Disks go through one virtio-scsi controller: with the default bus each disk
+# takes a PCI slot, and a VM is full after 24. Nova reads this when it creates
+# the VM, so existing ones keep what they have.
+#
 # Needs openstack credentials in the environment (OS_CLOUD + clouds.yaml, or
 # OS_* variables) and: nix-build, openstack, qemu-img, jq, git.
 # Usage: uploadGlanceImage [profile] [kubernetes version]
@@ -71,6 +75,8 @@ if ! openstack image create "$name" \
   --property os_version="$release" \
   --property os_type=linux \
   --property hw_firmware_type=uefi \
+  --property hw_disk_bus=scsi \
+  --property hw_scsi_model=virtio-scsi \
   --property hw_qemu_guest_agent=yes \
   --property kubernetes_version="$k8s" \
   --property hephaestus_profile="$profile" \

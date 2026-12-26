@@ -495,6 +495,8 @@ yields a ~1362 tenant MTU advertised to VMs via DHCP, which fits inside the
 `.github/workflows/openstack-image.yaml` publishes the `kaas` profile as raw
 Glance images `hephaestus-kaas[-<rev>]-<release>-v<k8s>` (one per supported
 Kubernetes version) for CAPO, from isaac's runners over netbird.
+Their disks use one virtio-scsi controller (`hw_disk_bus`, `hw_scsi_model`), not one
+PCI slot each (24 disks at most). Only VMs created from a newer image get it.
 
 Raw images carry the whole virtual disk and every compute node downloads them,
 so `kaas` stays lean: `customNixOSModules.lean.enable` (`nixosModules/lean.nix`:
