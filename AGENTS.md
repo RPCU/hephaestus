@@ -364,6 +364,36 @@ elsewhere. Same provider as the hosts, so keep a second copy elsewhere.
 
 ---
 
+### 12. Rūsternetes - Kubernetes in One Process (alternative to kubeadm)
+
+**Type:** Kubernetes control plane and node agent  
+**Location:** `nixosModules/rusternetes/` (package: `package.nix`, source pinned
+by commit in npins as `rusternetes`)  
+**Status:** Not enabled on any machine
+(`customNixOSModules.rusternetes.enable`)
+
+**Purpose:** Runs https://github.com/calfonso/rusternetes: the API server,
+scheduler, controllers, kubelet, kube-proxy and cluster DNS, rewritten in Rust,
+as one service on top of containerd. Never enable it with
+`customNixOSModules.kubernetes` on the same machine.
+
+- **One machine:** `enable` is enough; the state is a SQLite file in
+  `/var/lib/rusternetes`. `KUBECONFIG=/etc/rusternetes/admin.conf kubectl ...`
+- **Workers:** list their addresses in `workers` on the control plane (the state
+  is then in etcd) and set `controlPlane` and a `podSubnet` of their own on
+  them. Then copy each worker's certificates:
+  `rusternetes-certs worker <name> <ip>` on the control plane writes a tar to
+  extract in `/etc/rusternetes/pki` of the worker. Routes between the pod
+  subnets are up to the host's configuration
+- **Services, in order:** `rusternetes-certs` (CA once, the other certificates at
+  every boot), `containerd`, `etcd` (with workers only), `rusternetes`
+- **Open ports to keep private** (the firewall is off in `base.nix`): TCP 10250
+  gives any pod's logs without authentication, TCP 2379 (with workers) is the
+  whole state without TLS or password, open to the `workers` only (nftables)
+- **Test:** `nix-build tests/rusternetesInit.nix` (virtual machines)
+
+---
+
 ## Deployment Architecture
 
 ### Cluster Initialization Flow
@@ -421,6 +451,7 @@ hive.nix (Colmena deployment framework)
   │  ├─ rpcuIaaSCP.nix (conditionally)
   │  ├─ tandemRelay/default.nix (conditionally)
   │  ├─ garageBackup/default.nix (conditionally)
+  │  ├─ rusternetes/default.nix (conditionally)
   │  └─ SSH Agent (always)
   │
   ├─ profiles/*/default.nix (node-specific config)
@@ -450,6 +481,7 @@ hive.nix (Colmena deployment framework)
 | **Kube-VIP**      | K8s HA        | ACTIVE   | Control plane        | API server virtual IP    |
 | **Tandem Relay**  | App (Docker)  | ACTIVE   | sunraku              | Co-op game UDP relay     |
 | **Garage Backup** | Storage (S3)  | ACTIVE   | sunraku              | Receives cluster backups |
+| **Rūsternetes**   | K8s (Rust)    | OPTIONAL | None yet             | Alternative to kubeadm   |
 
 ---
 
