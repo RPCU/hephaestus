@@ -45,10 +45,13 @@ in
     test-iso.exec = ''
       set -euo pipefail
       nix-build default.nix -A buildIso "$@"
+      # The layouts boot with UEFI, except root-grub (--argstr bootloader grub)
+      firmware=(-bios ${pkgs.OVMF.fd}/FV/OVMF.fd)
+      if [[ " $* " == *" bootloader grub "* ]]; then firmware=(); fi
       trap 'rm -f test-iso.qcow2' EXIT
       qemu-img create -f qcow2 test-iso.qcow2 50G
       # Installer on the first boot, then the installed disk (/dev/sda)
-      qemu-system-x86_64 -enable-kvm -cpu host -m 4096 \
+      qemu-system-x86_64 "''${firmware[@]}" -enable-kvm -cpu host -m 4096 \
         -cdrom ./result/iso/*.iso -boot once=d \
         -drive file=test-iso.qcow2,format=qcow2 \
         -nic user,model=virtio,hostfwd=tcp::2222-:22
@@ -163,7 +166,7 @@ in
     echo "                    Example: check-sbom"
     echo "                    Example: check-sbom --argstr profile kaas"
     echo ""
-    echo "  test-iso        - Build ISO and install it in QEMU (4GB RAM, 50GB disk, SSH on port 2222)"
+    echo "  test-iso        - Build ISO and install it in QEMU (needs KVM; 4GB RAM, 50GB disk)"
     echo "                    Variables: cloud, partition, disk"
     echo "                    Example: test-iso --argstr partition small"
     echo ""
