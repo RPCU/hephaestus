@@ -5,6 +5,10 @@
 #   rusternetes-certs control-plane          at every start of rusternetes-certs.service
 #   rusternetes-certs worker <name> <ip>     by hand: a tar of a worker's files on stdout
 #
+# <ip> is the address of the worker's default route, whatever address reaches
+# the control plane: with another one, logs and exec fail on that worker. It
+# can't be checked from here.
+#
 # The CA and the service-account key are made once. The other certificates are
 # signed again at every start, so they never expire on a machine that reboots
 # and always carry its current addresses.
@@ -12,6 +16,9 @@ umask 077
 
 pki=/etc/rusternetes/pki
 days=3650
+usage="usage: rusternetes-certs control-plane | worker <name> <ip>
+<ip>: the address of the worker's default route ('ip route get 192.0.2.1' on the
+worker, after 'src'); with another one, kubectl logs and exec fail on that worker"
 
 # issue <dir> <name> <subject> <extendedKeyUsage> <subjectAltName>
 issue() {
@@ -73,8 +80,8 @@ control-plane)
 	kubectl config use-context rusternetes
 	;;
 worker)
-	name="${2:?usage: rusternetes-certs worker <name> <ip>}"
-	address="${3:?usage: rusternetes-certs worker <name> <ip>}"
+	name="${2:?$usage}"
+	address="${3:?$usage}"
 	dir="$(mktemp -d)"
 	trap 'rm -rf "$dir"' EXIT
 	issue_node "$dir" "$name" "DNS:$name,IP:$address"
@@ -82,7 +89,7 @@ worker)
 	tar -C "$dir" -c ca.crt server.crt server.key kubelet-client.crt kubelet-client.key
 	;;
 *)
-	echo "usage: rusternetes-certs control-plane | worker <name> <ip>" >&2
+	echo "$usage" >&2
 	exit 1
 	;;
 esac

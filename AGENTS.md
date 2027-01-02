@@ -385,11 +385,26 @@ as one service on top of containerd. Never enable it with
   `rusternetes-certs worker <name> <ip>` on the control plane writes a tar to
   extract in `/etc/rusternetes/pki` of the worker. Routes between the pod
   subnets are up to the host's configuration
+- **`<ip>` is the address of the worker's default route**: after `src` in
+  `ip route get 192.0.2.1`, run on the worker. That holds even if the worker
+  reaches the control plane with another one, as lucy, makise and quinn would
+  over VLAN 4000. With another address the worker is `Ready`, but logs and exec
+  fail on that worker. `workers` then lists both addresses, or its pods have no
+  DNS
 - **Services, in order:** `rusternetes-certs` (CA once, the other certificates at
   every boot), `containerd`, `etcd` (with workers only), `rusternetes`
-- **Open ports to keep private** (the firewall is off in `base.nix`): TCP 10250
-  gives any pod's logs without authentication, TCP 2379 (with workers) is the
-  whole state without TLS or password, open to the `workers` only (nftables)
+- **Ports:** the firewall is off in `base.nix`, so the module closes its own
+  ports in one nftables table, `rusternetes`:
+  - TCP 2379 (with workers), etcd, is the whole state without TLS or password:
+    open to the `workers` only, and each worker stops its pods from reaching
+    port 2379 of any other machine, so an etcd run in pods can't span machines.
+    A pod with `hostNetwork` has the machine's own network and isn't stopped
+  - TCP 10250 gives any pod's logs and the kubelet's metrics without a password:
+    this machine only. Nothing uses it from elsewhere
+  - TCP and UDP 10053 is the cluster DNS: this machine, its pods and the
+    `workers`
+  - Left open, both ask for a certificate or a token: TCP 6443 (API server) and,
+    on a worker, TCP 10255 (the API server reads logs and runs exec through it)
 - **Test:** `nix-build tests/rusternetesInit.nix` (virtual machines)
 
 ---

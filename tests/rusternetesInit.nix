@@ -164,6 +164,11 @@ let
         machine.wait_until_succeeds(command, timeout=timeout)
         return show(machine, command)
 
+    def refused(machine, command):
+        status, output = machine.execute(f"{command} 2>&1")
+        print(f"PROOF {machine.name}$ {command}\nrefused, exit code {status}: {output}")
+        assert status != 0
+
     def load_images(machine):
         machine.wait_for_unit("containerd.service")
         for image in ["${pauseImage}", "${busyboxImage}"]:
@@ -210,6 +215,11 @@ in
           show(machine, "kubectl get nodes -o wide")
 
       check_workloads(machine)
+
+      with subtest("A pod can't read the logs of the others on port 10250"):
+          logs = ":10250/containerLogs/default/files/files"
+          show(machine, f"curl -sS --max-time 5 http://127.0.0.1{logs} | grep configmap")
+          refused(machine, f"kubectl exec files -- wget -T 5 -q -O - http://10.244.0.1{logs}")
     '';
   };
 
@@ -259,11 +269,21 @@ in
             controlplane.wait_for_unit("rusternetes.service")
             controlplane.wait_until_succeeds("kubectl get nodes | grep -w Ready", timeout=120)
 
-        with subtest("etcd only answers the workers"):
+        # Before the worker joins: its kube-proxy then gives every connection of
+        # the machine the worker's address, 192.168.1.99 included
+        with subtest("etcd and the cluster DNS only answer the workers"):
             url = "http://${address nodes.controlplane}:2379/version"
+            dns = (
+                "${pkgs.dnsutils}/bin/dig +time=2 +tries=1 +short "
+                "@${address nodes.controlplane} -p 10053 kubernetes.default.svc.cluster.local"
+            )
             wait_show(worker01, f"curl -sS --max-time 5 {url}")
+            for protocol in ["+notcp", "+tcp"]:
+                wait_show(worker01, f"{dns} {protocol} | grep 10.96.0.1")
             worker01.succeed("ip address add 192.168.1.99/24 dev eth1")
-            worker01.fail(f"curl -sS --max-time 5 --interface 192.168.1.99 {url}")
+            refused(worker01, f"curl -sS --max-time 5 --interface 192.168.1.99 {url}")
+            for protocol in ["+notcp", "+tcp"]:
+                refused(worker01, f"{dns} {protocol} -b 192.168.1.99")
             worker01.succeed("ip address del 192.168.1.99/24 dev eth1")
 
         with subtest("A worker joins"):
@@ -292,9 +312,23 @@ in
         with subtest("Logs of a pod of the worker"):
             controlplane.succeed(
                 "kubectl run on-worker --image=${image} --restart=Never "
-                "--overrides='{\"spec\":{\"nodeName\":\"worker01\"}}' --command -- echo hello from worker01"
+                "--overrides='{\"spec\":{\"nodeName\":\"worker01\"}}' --command -- "
+                "sh -c 'echo hello from worker01; exec sleep 1000000'"
             )
             wait_show(controlplane, "kubectl logs on-worker | grep hello")
+            show(controlplane, "kubectl exec on-worker -- hostname | grep on-worker")
+
+        with subtest("A pod of the worker can't reach etcd, the worker can"):
+            show(worker01, f"curl -sS --max-time 5 {url}")
+            # The pod does reach the control plane, at both addresses
+            for host in ["${address nodes.controlplane}", "10.244.0.1"]:
+                show(controlplane, f"kubectl exec on-worker -- nc -z -w 5 {host} 6443")
+                refused(controlplane, f"kubectl exec on-worker -- wget -T 5 -q -O - http://{host}:2379/version")
+
+        with subtest("Port 10250 is closed to other machines"):
+            show(controlplane, "curl -sS --max-time 5 http://127.0.0.1:10250/configz | head -c 80")
+            refused(worker01, "curl -sS --max-time 5 http://${address nodes.controlplane}:10250/configz")
+            refused(controlplane, "curl -sS --max-time 5 http://${address nodes.worker01}:10250/configz")
       '';
     }
   );

@@ -35,6 +35,45 @@ let
     text = builtins.readFile ./certs.sh;
   };
 
+  # What must not be open to everyone, in a table of its own, as the hosts'
+  # firewall is off (base.nix). Loading it again replaces it.
+  #
+  # - Local connections are told by their interface: kube-proxy masquerades even
+  #   those over loopback (crates/kube-proxy/src/iptables.rs, "nodeport
+  #   masquerade"), which then come from any address of the machine.
+  # - 10250 (crates/kubelet/src/lib.rs) gives the logs of any pod and the
+  #   metrics, without a password. Nothing calls it: the API server goes through
+  #   the CRI, and through 10255 (mutual TLS) for the workers' pods
+  #   (crates/rusternetes/src/cri_api.rs).
+  # - 10053 (crates/rusternetes/src/dns.rs) is the cluster DNS, behind the
+  #   Service 10.96.0.10. It also answers questions about any other name.
+  # - 2379 (etcd) is the whole state, Secrets included, without a password. The
+  #   pods of a worker reach the control plane with the worker's address, so
+  #   it is the worker that stops them. At any destination: etcd listens on
+  #   every address of the control plane, and the worker only knows one.
+  firewall = "+${lib.getExe pkgs.nftables} -f ${pkgs.writeText "rusternetes.nft" ''
+    table inet rusternetes
+    delete table inet rusternetes
+    table inet rusternetes {
+      chain input {
+        type filter hook input priority filter - 10;
+        iif "lo" accept
+        tcp dport 10250 drop
+        ${lib.optionalString (cfg.workers != [ ]) ''
+          ip saddr { ${lib.concatStringsSep ", " cfg.workers} } meta l4proto { tcp, udp } th dport { 2379, 10053 } accept
+          tcp dport 2379 drop
+        ''}
+        iifname != "cni0" meta l4proto { tcp, udp } th dport 10053 drop
+      }
+      ${lib.optionalString isWorker ''
+        chain forward {
+          type filter hook forward priority filter - 10;
+          iifname "cni0" oifname != "cni0" tcp dport 2379 drop
+        }
+      ''}
+    }
+  ''}";
+
   # Every flag is declared in crates/rusternetes/src/main.rs (struct Args),
   # except the two of the container runtime.
   flags = {
@@ -95,6 +134,10 @@ in
         IPv4 address of the control plane this machine joins as a worker. It
         starts once its certificates, made on the control plane with
         `rusternetes-certs worker <name> <ip>`, are in /etc/rusternetes/pki.
+        <ip> is the address of the worker's default route, which Rūsternetes
+        takes as the address of the node (crates/kubelet/src/kubelet.rs,
+        detect_internal_ip). With another one the worker is Ready, but
+        `kubectl logs` and `kubectl exec` fail on its pods.
       '';
     };
     workers = lib.mkOption {
@@ -104,9 +147,11 @@ in
       description = ''
         On the control plane: IPv4 addresses of its workers. The store is then
         etcd instead of SQLite. Rūsternetes has neither TLS nor a password for
-        etcd, which holds the Secrets: only these addresses may connect
-        (nftables, before etcd.service), and the network between must be
-        trusted.
+        etcd, which holds the Secrets: only these addresses may connect, and
+        the network between must be trusted. They are also the only other
+        machines the cluster DNS answers, on the address of the control plane's
+        default route: list each address a worker reaches the control plane
+        with.
       '';
     };
     podSubnet = lib.mkOption {
@@ -196,24 +241,8 @@ in
       # Same reason as in nixosModules/kubernetes
       containerd.serviceConfig.LimitNOFILE = 1048576;
 
-      # A table of its own, as the hosts' firewall is off (base.nix). Not
-      # systemd's IPAddressAllow: kube-proxy masquerades even the connections
-      # over loopback (crates/kube-proxy/src/iptables.rs, "nodeport
-      # masquerade"), which then come from any address of the machine.
-      etcd = lib.mkIf (useEtcd && !isWorker) {
-        serviceConfig.ExecStartPre = "+${lib.getExe pkgs.nftables} -f ${pkgs.writeText "rusternetes-etcd.nft" ''
-          table inet rusternetes-etcd
-          delete table inet rusternetes-etcd
-          table inet rusternetes-etcd {
-            chain input {
-              type filter hook input priority filter - 10;
-              iif "lo" accept
-              tcp dport 2379 ip saddr { ${lib.concatStringsSep ", " cfg.workers} } accept
-              tcp dport 2379 drop
-            }
-          }
-        ''}";
-      };
+      # etcd starts before rusternetes
+      etcd = lib.mkIf (useEtcd && !isWorker) { serviceConfig.ExecStartPre = firewall; };
 
       rusternetes-certs = lib.mkIf (!isWorker) {
         description = "Certificates of the Rūsternetes cluster";
@@ -249,6 +278,7 @@ in
         # server finds the same key by itself
         environment.SA_SIGNING_KEY_PATH = "${pki}/sa.key";
         serviceConfig = {
+          ExecStartPre = firewall;
           ExecStart = "${lib.getExe package} ${lib.cli.toCommandLineShellGNU { } flags}";
           Restart = "always";
           RestartSec = 5;
