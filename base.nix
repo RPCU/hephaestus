@@ -83,6 +83,7 @@ in
     (hephaestusPath + "/nixosModules/lean.nix")
     (hephaestusPath + "/nixosModules/tandemRelay")
     (hephaestusPath + "/nixosModules/garageBackup")
+    (hephaestusPath + "/nixosModules/rusternetes")
     (hephaestusPath + "/nixosModules/rpcuIaaSCP")
     (import (hephaestusPath + "/nixosModules/kubernetes") {
       inherit

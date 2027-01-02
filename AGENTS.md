@@ -364,6 +364,60 @@ elsewhere. Same provider as the hosts, so keep a second copy elsewhere.
 
 ---
 
+### 12. Rūsternetes - Kubernetes in One Process (alternative to kubeadm)
+
+**Type:** Kubernetes control plane and node agent  
+**Location:** `nixosModules/rusternetes/` (package: `package.nix`, source pinned
+by commit in npins as `rusternetes`)  
+**Status:** Not enabled on any machine
+(`customNixOSModules.rusternetes.enable`)
+
+**Purpose:** Runs https://github.com/calfonso/rusternetes: the API server,
+scheduler, controllers, kubelet, kube-proxy and cluster DNS, rewritten in Rust,
+as one service on top of containerd. Never enable it with
+`customNixOSModules.kubernetes` on the same machine.
+
+- **Known problem, understand it before any real use:** the control plane froze
+  once, in a test with one worker, for an unknown reason. The API server
+  accepted connections without answering, even on the machine itself, for at
+  least 40 seconds, until the test ended. systemd doesn't restart a frozen
+  process. Not seen again in 26 minutes of longer runs
+- **Pods with `hostNetwork` don't start**, as Rūsternetes' kubelet sends a
+  hostname for every pod (`crates/kubelet/src/runtime.rs:2549` of its source):
+  `runc create failed: unable to set hostname without a private UTS namespace`.
+  No Cilium agent, kube-vip or most CSI node plugins until that is fixed
+- **One machine:** `enable` is enough; the state is a SQLite file in
+  `/var/lib/rusternetes`. `KUBECONFIG=/etc/rusternetes/admin.conf kubectl ...`
+- **Workers:** list their addresses in `workers` on the control plane (the state
+  is then in etcd) and set `controlPlane` and a `podSubnet` of their own on
+  them. Then copy each worker's certificates:
+  `rusternetes-certs worker <name> <ip>` on the control plane writes a tar to
+  extract in `/etc/rusternetes/pki` of the worker. Routes between the pod
+  subnets are up to the host's configuration
+- **`<ip>` is the address of the worker's default route**: after `src` in
+  `ip route get 192.0.2.1`, run on the worker. That holds even if the worker
+  reaches the control plane with another one, as lucy, makise and quinn would
+  over VLAN 4000. With another address the worker is `Ready`, but logs and exec
+  fail on that worker. `workers` then lists both addresses, or its pods have no
+  DNS
+- **Services, in order:** `rusternetes-certs` (CA once, the other certificates at
+  every boot), `containerd`, `etcd` (with workers only), `rusternetes`
+- **Ports:** the firewall is off in `base.nix`, so the module closes its own
+  ports in one nftables table, `rusternetes`:
+  - TCP 2379 (with workers), etcd, is the whole state without TLS or password:
+    open to the `workers` only, and each worker stops its pods from reaching
+    port 2379 of any other machine, so an etcd run in pods can't span machines.
+    This can't stop a pod with `hostNetwork`, if those start one day
+  - TCP 10250 gives any pod's logs and the kubelet's metrics without a password:
+    this machine only. Nothing uses it from elsewhere
+  - TCP and UDP 10053 is the cluster DNS: this machine, its pods and the
+    `workers`
+  - Left open, both ask for a certificate or a token: TCP 6443 (API server) and,
+    on a worker, TCP 10255 (the API server reads logs and runs exec through it)
+- **Test:** `nix-build tests/rusternetesInit.nix` (virtual machines)
+
+---
+
 ## Deployment Architecture
 
 ### Cluster Initialization Flow
@@ -421,6 +475,7 @@ hive.nix (Colmena deployment framework)
   │  ├─ rpcuIaaSCP.nix (conditionally)
   │  ├─ tandemRelay/default.nix (conditionally)
   │  ├─ garageBackup/default.nix (conditionally)
+  │  ├─ rusternetes/default.nix (conditionally)
   │  └─ SSH Agent (always)
   │
   ├─ profiles/*/default.nix (node-specific config)
@@ -450,6 +505,7 @@ hive.nix (Colmena deployment framework)
 | **Kube-VIP**      | K8s HA        | ACTIVE   | Control plane        | API server virtual IP    |
 | **Tandem Relay**  | App (Docker)  | ACTIVE   | sunraku              | Co-op game UDP relay     |
 | **Garage Backup** | Storage (S3)  | ACTIVE   | sunraku              | Receives cluster backups |
+| **Rūsternetes**   | K8s (Rust)    | OPTIONAL | None yet             | Alternative to kubeadm   |
 
 ---
 
