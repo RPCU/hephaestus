@@ -263,6 +263,20 @@
       "revision": "cdaea047fcab9e534ffff5011e32872ec500665d",
       "url": "https://github.com/NixOS/nixpkgs/archive/cdaea047fcab9e534ffff5011e32872ec500665d.tar.gz",
       "hash": "sha256-2rvXFYkA23euPm2t5DRYd3QPDFRqZ29gRciOCJCUpuU="
+    },
+    "rusternetes": {
+      "type": "Git",
+      "repository": {
+        "type": "GitHub",
+        "owner": "calfonso",
+        "repo": "rusternetes"
+      },
+      "branch": "main",
+      "submodules": false,
+      "revision": "0b244ecd9768b99a918d9e6f8ff46c94a59466c1",
+      "url": "https://github.com/calfonso/rusternetes/archive/0b244ecd9768b99a918d9e6f8ff46c94a59466c1.tar.gz",
+      "hash": "sha256-1mwfBtLruXroY+ymgB6tgZiw4utTpjN3bHmY5GtNCW4=",
+      "frozen": true
     }
   },
   "version": 8
