@@ -377,6 +377,15 @@ scheduler, controllers, kubelet, kube-proxy and cluster DNS, rewritten in Rust,
 as one service on top of containerd. Never enable it with
 `customNixOSModules.kubernetes` on the same machine.
 
+- **Known problem, understand it before any real use:** the control plane froze
+  once, in a test with one worker, for an unknown reason. The API server
+  accepted connections without answering, even on the machine itself, for at
+  least 40 seconds, until the test ended. systemd doesn't restart a frozen
+  process. Not seen again in 26 minutes of longer runs
+- **Pods with `hostNetwork` don't start**, as Rūsternetes' kubelet sends a
+  hostname for every pod (`crates/kubelet/src/runtime.rs:2549` of its source):
+  `runc create failed: unable to set hostname without a private UTS namespace`.
+  No Cilium agent, kube-vip or most CSI node plugins until that is fixed
 - **One machine:** `enable` is enough; the state is a SQLite file in
   `/var/lib/rusternetes`. `KUBECONFIG=/etc/rusternetes/admin.conf kubectl ...`
 - **Workers:** list their addresses in `workers` on the control plane (the state
@@ -398,7 +407,7 @@ as one service on top of containerd. Never enable it with
   - TCP 2379 (with workers), etcd, is the whole state without TLS or password:
     open to the `workers` only, and each worker stops its pods from reaching
     port 2379 of any other machine, so an etcd run in pods can't span machines.
-    A pod with `hostNetwork` has the machine's own network and isn't stopped
+    This can't stop a pod with `hostNetwork`, if those start one day
   - TCP 10250 gives any pod's logs and the kubelet's metrics without a password:
     this machine only. Nothing uses it from elsewhere
   - TCP and UDP 10053 is the cluster DNS: this machine, its pods and the
