@@ -42,12 +42,16 @@ in
     build-qcow2.exec = ''
       nix-build default.nix -A buildQcow2 "$@"
     '';
-    build-oci-qcow2.exec = ''
-      nix-build default.nix -A ociQcow2 "$@"
-    '';
     test-iso.exec = ''
-      nix-build default.nix -A buildIso "$@" && \
-      qemu-system-x86_64 -m 2048 -cdrom ./result/iso/*.iso
+      set -euo pipefail
+      nix-build default.nix -A buildIso "$@"
+      trap 'rm -f test-iso.qcow2' EXIT
+      qemu-img create -f qcow2 test-iso.qcow2 50G
+      # Installer on the first boot, then the installed disk (/dev/sda)
+      qemu-system-x86_64 -enable-kvm -cpu host -m 4096 \
+        -cdrom ./result/iso/*.iso -boot once=d \
+        -drive file=test-iso.qcow2,format=qcow2 \
+        -nic user,model=virtio,hostfwd=tcp::2222-:22
     '';
     update-machines.description = "Deploy NixOS configuration to all RPCU cluster nodes via Colmena";
     update-machines.exec = ''
@@ -137,7 +141,7 @@ in
     echo "                    Output: ./result/iso/"
     echo "                    Variables: cloud, partition, disk"
     echo "                    Available partitions: $(ls -1 installer/partitions/*.nix 2>/dev/null | xargs -n1 basename | sed 's/.nix//' | tr '\n' ',' | sed 's/,$//')"
-    echo "                    Example: build-iso --arg cloud true --argstr partition default70G"
+    echo "                    Example: build-iso --argstr cloud true --argstr partition root"
     echo ""
     echo "  build-qcow2     - Build compressed QCOW2 disk image for VM/cloud use"
     echo "                    Output: ./result/nixos.qcow2"
@@ -145,12 +149,6 @@ in
     PROFILES=$(ls -1 profiles/ 2>/dev/null | tr '\n' ',' | sed 's/,$//')
     echo "                    Available profiles: $PROFILES"
     echo "                    Example: build-qcow2 --argstr profile kaas"
-    echo ""
-    echo "  build-oci-qcow2 - Build OCI container image with embedded QCOW2"
-    echo "                    Output: Docker layer with disk/{profile}.qcow2"
-    echo "                    Variables: profile"
-    echo "                    Available profiles: $PROFILES"
-    echo "                    Example: build-oci-qcow2 --argstr profile kaas"
     echo ""
     echo "  build-sbom      - Generate a CycloneDX SBOM for NixOS system profiles"
     echo "                    Output: stdout (JSON)"
@@ -165,9 +163,9 @@ in
     echo "                    Example: check-sbom"
     echo "                    Example: check-sbom --argstr profile kaas"
     echo ""
-    echo "  test-iso        - Build ISO and boot it in QEMU (2GB RAM)"
+    echo "  test-iso        - Build ISO and install it in QEMU (4GB RAM, 50GB disk, SSH on port 2222)"
     echo "                    Variables: cloud, partition, disk"
-    echo "                    Example: test-iso --arg cloud true"
+    echo "                    Example: test-iso --argstr partition small"
     echo ""
     echo "  update-machines - Deploy NixOS configuration to all RPCU cluster nodes via Colmena"
     echo "                    Example: update-machines"

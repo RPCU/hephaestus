@@ -125,14 +125,6 @@ in
       minors = lib.take 2 (lib.unique (map lib.versions.majorMinor versions));
     in
     map (minor: lib.findFirst (v: lib.versions.majorMinor v == minor) null versions) minors;
-  ociQcow2 = pkgs.dockerTools.buildLayeredImage {
-    name = "${profile}-${nixosSystem.config.customNixOSModules.kubernetes.version.kubeadm}";
-    includeStorePaths = false;
-    fakeRootCommands = ''
-      mkdir -p ./disk
-      cp -L ${buildQcow2}/nixos.qcow2 ./disk/${profile}.qcow2
-    '';
-  };
 
   devShell = pkgs.mkShell {
     packages = with pkgs; [
